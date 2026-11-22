@@ -23,3 +23,20 @@
 **学习要点**:
 - Maven 工程结构与依赖管理
 - JUnit 5 测试依赖的引入（`test` 作用域）
+
+---
+
+## [STEP-01] 简单 BIO 服务端 (2026-11-20)
+
+**分支**: `simple-bio-server`
+
+**改动内容**:
+- 实现 `SimpleBioServer`：基于 `ServerSocket` 的单连接阻塞式服务端，提供 `start` / `startInBackground` / `stop` / `isRunning` / `getPort` 等生命周期 API。
+- 配套单元测试 `SimpleBioServerTest`：覆盖启动停止、收发响应、客户端断开、单连接阻塞等场景。
+
+**学习要点**:
+- `ServerSocket.accept()` 的阻塞特性：没有新连接时线程挂起
+- `Socket` 输入/输出流：用 `BufferedReader` + `PrintWriter` 按行读写
+- BIO 单连接模型的缺陷：处理一个连接期间无法 `accept()` 下一个连接，引出后续多线程模型
+- 关闭 `ServerSocket` 会让阻塞在 `accept()` 的线程抛出 `SocketException`
+- 用 `CountDownLatch` 等待后台线程完成端口绑定，替代忙等轮询
