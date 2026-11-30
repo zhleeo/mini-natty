@@ -5,12 +5,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
 import java.nio.channels.CancelledKeyException;
 import java.nio.channels.ClosedSelectorException;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
+import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.concurrent.CountDownLatch;
 
@@ -148,6 +150,10 @@ public class NioServer {
                     try {
                         if (key.isAcceptable()) {
                             handleAccept(key);
+                        } else if (key.isReadable()) {
+                            handleRead(key);
+                        } else if (key.isWritable()) {
+                            handleWrite(key);
                         }
                     } catch (CancelledKeyException e) {
                         // stop() 并发关闭通道会使 key 失效，isAcceptable() 抛此异常
@@ -276,6 +282,46 @@ public class NioServer {
             clientChannel.configureBlocking(false);
             clientChannel.register(selector, SelectionKey.OP_READ);
             log.info("NioServer accept client {} connected", clientChannel.getRemoteAddress());
+        }
+    }
+
+    private void handleRead(SelectionKey key) throws IOException {
+        SocketChannel clientChannel = (SocketChannel) key.channel();
+        ByteBuffer readBuffer = ByteBuffer.allocate(1024);
+        int bytesRead = clientChannel.read(readBuffer);
+
+        if(bytesRead == -1) {
+            log.info("NioServer client {} disconnected", clientChannel.getRemoteAddress());
+            key.cancel();
+            clientChannel.close();
+            return;
+        }
+
+        if(bytesRead > 0) {
+            readBuffer.flip();
+            byte[] data = new byte[readBuffer.remaining()];
+            readBuffer.get(data);
+            String message = new String(data, StandardCharsets.UTF_8).trim();
+            log.info("NioServer receive message {}", message);
+
+            String response = "Hello, mini-netty server!";
+            key.attach(ByteBuffer.wrap(response.getBytes(StandardCharsets.UTF_8)));
+            key.interestOps(SelectionKey.OP_WRITE);
+        }
+    }
+
+    private void handleWrite(SelectionKey key) throws IOException {
+        SocketChannel clientChannel = (SocketChannel) key.channel();
+        ByteBuffer writeBuffer = (ByteBuffer) key.attachment();
+
+        if(writeBuffer != null) {
+            clientChannel.write(writeBuffer);
+            log.info("NioServer send response: hello, mini-netty server!");
+
+            if(!writeBuffer.hasRemaining()) {
+                key.attach(null);
+                key.interestOps(SelectionKey.OP_READ);
+            }
         }
     }
 
